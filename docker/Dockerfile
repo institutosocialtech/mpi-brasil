@@ -41,8 +41,8 @@ ARG FIREBASE_AUTH_BASE_URL=https://identitytoolkit.googleapis.com/v1
 ARG FIREBASE_TOKEN_BASE_URL=https://securetoken.googleapis.com/v1
 
 RUN --mount=type=cache,target=/root/.pub-cache \
-    test -n "${API_BASE_URL}" || (echo "API_BASE_URL build arg is required" >&2; exit 1) \
- && test -n "${FIREBASE_API_KEY}" || (echo "FIREBASE_API_KEY build arg is required" >&2; exit 1) \
+    if [ -z "${API_BASE_URL}" ]; then echo "API_BASE_URL build arg is required" >&2; exit 1; fi \
+ && if [ -z "${FIREBASE_API_KEY}" ]; then echo "FIREBASE_API_KEY build arg is required" >&2; exit 1; fi \
  && flutter pub get \
  && dart run intl_utils:generate \
  && flutter build web --release --wasm \
