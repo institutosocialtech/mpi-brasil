@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mpibrasil/config/app_config.dart';
 import 'package:mpibrasil/models/http_exception.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
 import 'package:mpibrasil/providers/keywords_provider.dart';
@@ -16,8 +17,8 @@ part 'auth_provider.g.dart';
 @Riverpod(keepAlive: true)
 class AuthNotifier extends _$AuthNotifier {
   final _secureStorage = const FlutterSecureStorage();
-  final _authBaseUrl = 'https://identitytoolkit.googleapis.com/v1';
-  final _apiKey = 'AIzaSyC-5nNIwn2nrGNCiMM2yFbj-lDqqmqR-YA';
+  String get _authBaseUrl => AppConfig.firebaseAuthBaseUrl;
+  String get _apiKey => AppConfig.firebaseApiKey;
 
   Timer? _authTimer;
 
@@ -70,7 +71,7 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<Authenticated?> _refreshAuth(String refreshToken, String userId) async {
-    final url = 'https://securetoken.googleapis.com/v1/token?key=$_apiKey';
+    final url = '${AppConfig.firebaseTokenBaseUrl}/token?key=$_apiKey';
 
     try {
       final requestBody = json.encode({

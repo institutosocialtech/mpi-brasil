@@ -25,6 +25,9 @@ compose.yaml
 .dockerignore
 
 # Secrets
+.env
+.env.*
+!.env.example
 **/key.properties
 **/*.jks
 **/*.keystore

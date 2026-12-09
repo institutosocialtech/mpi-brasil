@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mpibrasil/config/app_config.dart';
 import 'package:mpibrasil/models/user.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
@@ -37,7 +38,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     final userId = _userId;
     if (token == null || userId == null) return;
 
-    final url = 'https://mpibrasil.firebaseio.com/users/$userId.json?auth=$token';
+    final url = '${AppConfig.apiBaseUrl}/users/$userId.json?auth=$token';
 
     final uri = Uri.parse(url);
     final response = await http.get(uri);
@@ -59,7 +60,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     final userId = _userId;
     if (token == null || userId == null) return;
 
-    final url = 'https://mpibrasil.firebaseio.com/users/$userId.json?auth=$token';
+    final url = '${AppConfig.apiBaseUrl}/users/$userId.json?auth=$token';
 
     // Update locally first
     state = state.copyWith(
@@ -89,7 +90,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     if (token == null || userId == null) return;
 
     final url =
-        'https://mpibrasil.firebaseio.com/users/$userId/favorites/$medId.json?auth=$token';
+        '${AppConfig.apiBaseUrl}/users/$userId/favorites/$medId.json?auth=$token';
 
     final currentStatus = isFavorite(medId);
     final newStatus = !currentStatus;
@@ -132,7 +133,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     final userId = _userId;
     if (token == null || userId == null) return;
 
-    final url = 'https://mpibrasil.firebaseio.com/app_reports.json?auth=$token';
+    final url = '${AppConfig.apiBaseUrl}/app_reports.json?auth=$token';
     final uri = Uri.parse(url);
     await http.post(
       uri,

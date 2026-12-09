@@ -5,6 +5,10 @@ services:
       dockerfile: docker/Dockerfile
       args:
         FLUTTER_VERSION: "3.41.9"
+        API_BASE_URL: "${API_BASE_URL}"
+        FIREBASE_API_KEY: "${FIREBASE_API_KEY}"
+        FIREBASE_AUTH_BASE_URL: "${FIREBASE_AUTH_BASE_URL:-https://identitytoolkit.googleapis.com/v1}"
+        FIREBASE_TOKEN_BASE_URL: "${FIREBASE_TOKEN_BASE_URL:-https://securetoken.googleapis.com/v1}"
     # Keep in sync with pubspec.yaml; use `mise run version:bump <version>`.
     image: mpibrasil-flutter:2.3.5
     ports:

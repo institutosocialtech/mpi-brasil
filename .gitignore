@@ -172,3 +172,6 @@ android/key.properties
 
 # l10n
 lib/generated/
+
+# Local environment overrides
+.env

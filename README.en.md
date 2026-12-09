@@ -6,11 +6,11 @@ A Flutter app that helps health professionals prescribe medication for older
 patients. It provides information on potentially inappropriate medications
 (MPI in Portuguese) to support clinical decision-making.
 
-The app still calls Firebase Realtime Database (`mpibrasil.firebaseio.com`)
-and Firebase Authentication through Identity Toolkit directly. The backend
-replacement is in progress; starting the local backend does not redirect app
-requests. The plan and contracts live in `docs/contracts/` in the MPI Brasil
-workspace, outside this repository.
+The API base URL (`API_BASE_URL`) and Firebase Auth key (`FIREBASE_API_KEY`) are
+configured at build time via `--dart-define` (or `--dart-define-from-file=.env`),
+so the same build setup can target either Firebase Realtime Database or the Spring
+Boot backend per environment. The plan and contracts live in `docs/contracts/` in
+the MPI Brasil workspace, outside this repository.
 
 ## Requirements
 
@@ -63,18 +63,21 @@ dart run build_runner build --delete-conflicting-outputs
 The `.g.dart` files in `lib/models/` and `lib/providers/` are tracked.
 Review and include the corresponding generated changes in your PR.
 
-### 3. Run in debug mode
+### 3. Environment variables and running in debug mode
+
+Copy `.env.example` to `.env` and set `API_BASE_URL` and `FIREBASE_API_KEY`:
 
 ```sh
+cp .env.example .env
 flutter devices
-flutter run --debug -d <device-id>
+flutter run --debug --dart-define-from-file=.env -d <device-id>
 ```
 
 Replace `<device-id>` with an identifier from `flutter devices`.
 For web with WebAssembly:
 
 ```sh
-flutter run -d chrome --wasm
+flutter run -d chrome --wasm --dart-define-from-file=.env
 ```
 
 ### 4. Build in debug mode
@@ -82,9 +85,9 @@ flutter run -d chrome --wasm
 Run the command for your target platform with its environment configured:
 
 ```sh
-flutter build apk --debug
-flutter build ios --debug
-flutter build web --debug --wasm
+flutter build apk --debug --dart-define-from-file=.env
+flutter build ios --debug --dart-define-from-file=.env
+flutter build web --debug --wasm --dart-define-from-file=.env
 ```
 
 The iOS build depends on the macOS/Xcode environment and signing configuration.
@@ -92,13 +95,18 @@ TODO: document provisioning and distribution for Android/iOS releases.
 
 ### 5. Web with Docker
 
+With `.env` populated at the repository root (or `API_BASE_URL` and
+`FIREBASE_API_KEY` provided as build args in your deploy environment):
+
 ```sh
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose uses `docker/Dockerfile`, downloads Flutter
-3.41.9, generates translations, builds with `flutter build web --release --wasm`,
-and serves the result with Caddy. To build the image only:
+Open `http://localhost:8080`. Compose uses `docker/Dockerfile`, forwards
+`API_BASE_URL`, `FIREBASE_API_KEY` (and optionally `FIREBASE_AUTH_BASE_URL` and
+`FIREBASE_TOKEN_BASE_URL`) via `--dart-define`, downloads Flutter 3.41.9,
+generates translations, builds with `flutter build web --release --wasm`, and
+serves the result with Caddy. To build the image only:
 
 ```sh
 docker compose build
@@ -140,6 +148,7 @@ and checks that were not run.
 
 ```text
 lib/main.dart       application entry point
+lib/config/         environment config via --dart-define
 lib/screens/        screens
 lib/widgets/        UI components
 lib/providers/      state and Firebase access
