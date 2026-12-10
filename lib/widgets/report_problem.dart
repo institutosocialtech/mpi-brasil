@@ -3,12 +3,13 @@ import 'package:flutter_mailer/flutter_mailer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
+import 'package:mpibrasil/models/med.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
 
 enum ReportAction { MED_INFO, TEXT_TYPO, APP_BUG, OTHER }
 
 class ReportProblem {
-  Future<void> showReportDialog(BuildContext context, WidgetRef ref, String medName) async {
+  Future<void> showReportDialog(BuildContext context, WidgetRef ref, Med med) async {
     ReportAction? _reportAction;
 
     final action = await showDialog(
@@ -99,23 +100,23 @@ class ReportProblem {
     switch (action) {
       case ReportAction.MED_INFO:
         ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(medName, 'MED_INFO');
+            .sendReport(med.id, med.name, 'MED_INFO');
         break;
 
       case ReportAction.TEXT_TYPO:
         ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(medName, 'TEXT_TYPO');
+            .sendReport(med.id, med.name, 'TEXT_TYPO');
         break;
 
       case ReportAction.APP_BUG:
         ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(medName, 'APP_BUG');
+            .sendReport(med.id, med.name, 'APP_BUG');
         break;
 
       case ReportAction.OTHER:
         final mailOptions = MailOptions(
-          body: S.current.reportEmailBody(medName),
-          subject: S.current.reportEmailSubject(medName),
+          body: S.current.reportEmailBody(med.name),
+          subject: S.current.reportEmailSubject(med.name),
           recipients: ['mpibrasil@socialtech.org.br'],
           isHTML: true,
         );

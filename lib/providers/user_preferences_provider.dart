@@ -123,7 +123,11 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     }
   }
 
-  Future<void> sendReport(String medName, String errorType) async {
+  Future<void> sendReport(
+    String medId,
+    String medActiveIngredient,
+    String errorType,
+  ) async {
     final token = _authToken;
     final userId = _userId;
     if (token == null || userId == null) return;
@@ -134,7 +138,8 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
       uri,
       body: json.encode({
         'user': userId,
-        'med': medName,
+        'med_id': medId,
+        'med_active_ingredient': medActiveIngredient,
         'error_type': errorType,
         'date': DateTime.now().toString(),
       }),
