@@ -9,6 +9,7 @@ import 'package:mpibrasil/providers/meds_provider.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
 import 'package:mpibrasil/screens/search/med_details.dart';
 import 'package:mpibrasil/widgets/drawer.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   @override
@@ -29,9 +30,16 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   Future<void> _fetchMeds() async {
     setState(() => _isLoading = true);
-    await ref.read(medsNotifierProvider.notifier).fetchMedsFromDB();
-    if (mounted) {
-      setState(() => _isLoading = false);
+    try {
+      await ref.read(medsNotifierProvider.notifier).fetchMedsFromDB();
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, ref, onRetry: _fetchMeds);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -201,8 +209,18 @@ class _MedListTile extends ConsumerWidget {
         trailing: IconButton(
           icon: isFavorite ? Icon(Icons.star) : Icon(Icons.star_border),
           color: Colors.white,
-          onPressed: () {
-            ref.read(userPreferencesNotifierProvider.notifier).toggleFavorite(med.id);
+          onPressed: () async {
+            try {
+              await ref
+                  .read(userPreferencesNotifierProvider.notifier)
+                  .toggleFavorite(med.id);
+            } catch (_) {
+              showErrorSnackBar(
+                context,
+                ref,
+                message: S.current.errorSaveData,
+              );
+            }
           },
         ),
 

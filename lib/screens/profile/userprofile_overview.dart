@@ -5,6 +5,7 @@ import 'package:mask_text_input_formatter/mask_text_input_formatter.dart';
 import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 
 class UserProfileOverview extends ConsumerStatefulWidget {
   @override
@@ -50,23 +51,30 @@ class _UserProfileOverviewState extends ConsumerState<UserProfileOverview> {
   Future<void> _fetchUserData() async {
     setState(() => _isLoading = true);
 
-    await ref.read(userPreferencesNotifierProvider.notifier).fetchUserData();
-    final user = ref.read(userPreferencesNotifierProvider);
+    try {
+      await ref.read(userPreferencesNotifierProvider.notifier).fetchUserData();
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, ref, onRetry: _fetchUserData);
+      }
+    } finally {
+      if (mounted) {
+        final user = ref.read(userPreferencesNotifierProvider);
 
-    // initialize controller text
-    _nameController.text = user.name ?? '';
-    _dateController.text = user.birthDate != null
-        ? DateFormat('dd/MM/yyyy').format(user.birthDate!)
-        : '';
+        // initialize controller text
+        _nameController.text = user.name ?? '';
+        _dateController.text = user.birthDate != null
+            ? DateFormat('dd/MM/yyyy').format(user.birthDate!)
+            : '';
 
-    // initialize occupation dropdown
-    if (user.occupation?.isNotEmpty ?? false) {
-      _userOccupation = user.occupation;
-    }
+        // initialize occupation dropdown
+        if (user.occupation?.isNotEmpty ?? false) {
+          _userOccupation = user.occupation;
+        }
 
-    // set loading to false
-    if (mounted) {
-      setState(() => _isLoading = false);
+        // set loading to false
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -78,13 +86,21 @@ class _UserProfileOverviewState extends ConsumerState<UserProfileOverview> {
     if (isValid) {
       _formKey.currentState!.save();
       setState(() => _isLoading = true);
-      await ref.read(userPreferencesNotifierProvider.notifier)
-          .updateUserData(
-            name: _userName,
-            occupation: _userOccupation,
-            birthDate: _userBirthdate,
-          );
-      Navigator.of(context).pushReplacementNamed('/onboarding');
+      try {
+        await ref.read(userPreferencesNotifierProvider.notifier).updateUserData(
+              name: _userName,
+              occupation: _userOccupation,
+              birthDate: _userBirthdate,
+            );
+        if (mounted) {
+          Navigator.of(context).pushReplacementNamed('/onboarding');
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+          showErrorSnackBar(context, ref, message: S.current.errorSaveData);
+        }
+      }
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/models/med.dart';
 import 'package:mpibrasil/providers/meds_provider.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 import 'package:mpibrasil/screens/search/med_details.dart';
 
 class FavoritesOverview extends StatelessWidget {
@@ -96,9 +97,9 @@ class FavoriteList extends ConsumerWidget {
         // draw favorites list
         : ListView.separated(
             itemCount: favorites.length,
-            separatorBuilder: (BuildContext context, int index) =>
+            separatorBuilder: (BuildContext _, int index) =>
                 Divider(color: Colors.transparent),
-            itemBuilder: (BuildContext context, int index) {
+            itemBuilder: (BuildContext _, int index) {
               var med = favorites[index];
 
               return Card(
@@ -135,17 +136,45 @@ class FavoriteList extends ConsumerWidget {
                   trailing: IconButton(
                     icon: Icon(Icons.star),
                     color: Colors.white,
-                    onPressed: () {
-                      ref.read(userPreferencesNotifierProvider.notifier).toggleFavorite(med.id);
-                      final snackbar = SnackBar(
-                        content: Text(S.current.favoriteMedRemoved(med.name)),
-                        action: SnackBarAction(
-                          label: S.current.undo,
-                          textColor: Colors.white,
-                          onPressed: () => ref.read(userPreferencesNotifierProvider.notifier).toggleFavorite(med.id),
-                        ),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(snackbar);
+                    onPressed: () async {
+                      try {
+                        final changed = await ref
+                            .read(userPreferencesNotifierProvider.notifier)
+                            .toggleFavorite(med.id);
+                        if (!changed || !context.mounted) return;
+                        final snackbar = SnackBar(
+                          content: Text(S.current.favoriteMedRemoved(med.name)),
+                          persist: false,
+                          action: SnackBarAction(
+                            label: S.current.undo,
+                            textColor: Colors.white,
+                            onPressed: () async {
+                              if (!context.mounted) return;
+                              try {
+                                await ref
+                                    .read(
+                                        userPreferencesNotifierProvider.notifier)
+                                    .toggleFavorite(med.id);
+                              } catch (_) {
+                                if (!context.mounted) return;
+                                showErrorSnackBar(
+                                  context,
+                                  ref,
+                                  message: S.current.errorSaveData,
+                                );
+                              }
+                            },
+                          ),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(snackbar);
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        showErrorSnackBar(
+                          context,
+                          ref,
+                          message: S.current.errorSaveData,
+                        );
+                      }
                     },
                   ),
                   onTap: () {

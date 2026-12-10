@@ -6,8 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'package:mpibrasil/config/app_config.dart';
+import 'package:mpibrasil/models/api_exception.dart';
 import 'package:mpibrasil/models/http_exception.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
+import 'package:mpibrasil/providers/http_client_provider.dart';
 import 'package:mpibrasil/providers/keywords_provider.dart';
 import 'package:mpibrasil/providers/meds_provider.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
@@ -16,25 +18,45 @@ part 'auth_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class AuthNotifier extends _$AuthNotifier {
+  static const _requestTimeout = Duration(seconds: 15);
+  static const _terminalRefreshErrors = {
+    'TOKEN_EXPIRED',
+    'USER_DISABLED',
+    'USER_NOT_FOUND',
+    'INVALID_REFRESH_TOKEN',
+    'INVALID_GRANT_TYPE',
+    'MISSING_REFRESH_TOKEN',
+  };
+
   final _secureStorage = const FlutterSecureStorage();
   String get _authBaseUrl => AppConfig.firebaseAuthBaseUrl;
   String get _apiKey => AppConfig.firebaseApiKey;
 
-  Timer? _authTimer;
+  int _authEpoch = 0;
+  Future<String>? _refreshInFlight;
+  Future<void> _storageQueue = Future.value();
 
   @override
   Future<AuthState> build() async {
-    ref.onDispose(() {
-      _authTimer?.cancel();
-    });
+    return _tryAutoLogin();
+  }
 
-    // Try auto-login on initialization
-    final result = await _tryAutoLogin();
-    return result;
+  Future<T> _serializeStorage<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _storageQueue = _storageQueue.catchError((_) {}).then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
   }
 
   Future<AuthState> _tryAutoLogin() async {
-    final data = await _secureStorage.read(key: 'userData');
+    final data = await _serializeStorage(
+      () => _secureStorage.read(key: 'userData'),
+    );
     if (data == null) return const Unauthenticated();
 
     final localData = json.decode(data) as Map<String, dynamic>;
@@ -43,34 +65,88 @@ class AuthNotifier extends _$AuthNotifier {
     final userId = localData['userId'] as String?;
     final expirationDateString = localData['expirationDate'] as String?;
 
-    if (token == null || refreshToken == null || userId == null || expirationDateString == null) {
+    if (token == null ||
+        refreshToken == null ||
+        userId == null ||
+        expirationDateString == null) {
       return const Unauthenticated();
     }
 
-    final expirationDate = DateTime.parse(expirationDateString);
-
-    // Check if token is expired
-    if (expirationDate.isBefore(DateTime.now())) {
-      // Try to refresh
-      final refreshResult = await _refreshAuth(refreshToken, userId);
-      if (refreshResult == null) {
-        await _secureStorage.delete(key: 'userData');
-        return const Unauthenticated();
-      }
-      return refreshResult;
-    }
-
-    // Token is still valid
-    _setAutoLogoutTimer(expirationDate);
+    // Even if the stored token is expired, return it so the first API call
+    // goes through the single 401 refresh-and-retry path (and keeps the session
+    // intact when starting offline).
     return Authenticated(
       token: token,
       userId: userId,
       refreshToken: refreshToken,
-      expirationDate: expirationDate,
+      expirationDate: DateTime.parse(expirationDateString),
+      authEpoch: ++_authEpoch,
     );
   }
 
-  Future<Authenticated?> _refreshAuth(String refreshToken, String userId) async {
+  Future<String> refreshToken({
+    required String staleToken,
+    required int authEpoch,
+  }) async {
+    final current = state.valueOrNull;
+    if (!_isCurrentEpoch(authEpoch) || current is! Authenticated) {
+      throw const UnauthorizedException();
+    }
+    if (current.token != staleToken) {
+      return current.token;
+    }
+
+    final existing = _refreshInFlight;
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _performRefresh(current);
+    _refreshInFlight = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    }
+  }
+
+  Future<String> _performRefresh(Authenticated session) async {
+    try {
+      final auth = await _requestTokenRefresh(
+        session.refreshToken,
+        session.authEpoch,
+      );
+      if (!_isCurrentEpoch(session.authEpoch)) {
+        throw const UnauthorizedException();
+      }
+      state = AsyncData(auth);
+      await _storeLocalDataIfCurrent(auth, session.authEpoch)
+          .catchError((_) => false);
+      if (!_isCurrentEpoch(session.authEpoch)) {
+        throw const UnauthorizedException();
+      }
+      return auth.token;
+    } on UnauthorizedException {
+      if (_isCurrentEpoch(session.authEpoch)) {
+        await logout();
+      }
+      rethrow;
+    }
+  }
+
+  bool _isCurrentEpoch(int authEpoch) {
+    final current = state.valueOrNull;
+    return _authEpoch == authEpoch &&
+        current is Authenticated &&
+        current.authEpoch == authEpoch;
+  }
+
+  Future<Authenticated> _requestTokenRefresh(
+    String refreshToken,
+    int authEpoch,
+  ) async {
     final url = '${AppConfig.firebaseTokenBaseUrl}/token?key=$_apiKey';
 
     try {
@@ -79,59 +155,75 @@ class AuthNotifier extends _$AuthNotifier {
         'refresh_token': refreshToken,
       });
 
-      final response = await http.post(Uri.parse(url), body: requestBody);
-      final responseData = json.decode(response.body);
+      final response = await ref
+          .read(httpClientProvider)
+          .post(Uri.parse(url), body: requestBody)
+          .timeout(_requestTimeout);
 
-      if (responseData['error'] != null) return null;
+      if (response.statusCode == 429 || response.statusCode >= 500) {
+        throw ApiException(
+          'HTTP_${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
 
-      final newToken = responseData['id_token'] as String;
-      final newRefreshToken = responseData['refresh_token'] as String;
-      final newUserId = responseData['user_id'] as String;
+      final responseData = json.decode(response.body) as Map<String, dynamic>;
+      final rawError = responseData['error'];
+      if (response.statusCode >= 400 || rawError != null) {
+        final errorMessage = rawError is Map<String, dynamic>
+            ? rawError['message'] as String?
+            : rawError as String?;
+        if (errorMessage != null &&
+            _terminalRefreshErrors.contains(errorMessage)) {
+          throw UnauthorizedException(errorMessage);
+        }
+        throw ApiException(
+          errorMessage ?? 'HTTP_${response.statusCode}',
+          statusCode: response.statusCode,
+        );
+      }
+
       final expiresIn = int.parse(responseData['expires_in'] as String);
-      final newExpirationDate = DateTime.now().add(Duration(seconds: expiresIn));
-
-      await _storeLocalData(
-        idToken: newToken,
-        refreshToken: newRefreshToken,
-        userId: newUserId,
-        expirationDate: newExpirationDate,
-      );
-
-      _setAutoLogoutTimer(newExpirationDate);
-
       return Authenticated(
-        token: newToken,
-        userId: newUserId,
-        refreshToken: newRefreshToken,
-        expirationDate: newExpirationDate,
+        token: responseData['id_token'] as String,
+        userId: responseData['user_id'] as String,
+        refreshToken: responseData['refresh_token'] as String,
+        expirationDate: DateTime.now().add(Duration(seconds: expiresIn)),
+        authEpoch: authEpoch,
       );
-    } catch (error) {
-      return null;
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('REQUEST_TIMEOUT');
+    } on http.ClientException catch (error) {
+      throw ApiException(error.message);
+    } on FormatException {
+      throw const ApiException('INVALID_RESPONSE');
+    } on Exception catch (error) {
+      throw ApiException(error.toString());
     }
   }
 
-  Future<void> _storeLocalData({
-    required String idToken,
-    required String refreshToken,
-    required String userId,
-    required DateTime expirationDate,
-  }) async {
+  Future<bool> _storeLocalDataIfCurrent(
+    Authenticated auth,
+    int expectedEpoch,
+  ) {
     final data = json.encode({
-      'token': idToken,
-      'refreshToken': refreshToken,
-      'userId': userId,
-      'expirationDate': expirationDate.toIso8601String(),
+      'token': auth.token,
+      'refreshToken': auth.refreshToken,
+      'userId': auth.userId,
+      'expirationDate': auth.expirationDate.toIso8601String(),
     });
 
-    await _secureStorage.write(key: 'userData', value: data);
+    return _serializeStorage(() async {
+      if (_authEpoch != expectedEpoch) return false;
+      await _secureStorage.write(key: 'userData', value: data);
+      return _authEpoch == expectedEpoch;
+    });
   }
 
-  void _setAutoLogoutTimer(DateTime expirationDate) {
-    _authTimer?.cancel();
-    final timeToExpiry = expirationDate.difference(DateTime.now()).inSeconds;
-    if (timeToExpiry > 0) {
-      _authTimer = Timer(Duration(seconds: timeToExpiry), logout);
-    }
+  Future<void> _deleteLocalData() {
+    return _serializeStorage(() => _secureStorage.delete(key: 'userData'));
   }
 
   Future<void> _authenticate(String email, String password, String urlSegment) async {
@@ -143,7 +235,10 @@ class AuthNotifier extends _$AuthNotifier {
       'returnSecureToken': true,
     });
 
-    final response = await http.post(Uri.parse(url), body: requestBody);
+    final response = await ref
+        .read(httpClientProvider)
+        .post(Uri.parse(url), body: requestBody)
+        .timeout(_requestTimeout);
     final responseData = json.decode(response.body);
 
     if (responseData['error'] != null) {
@@ -156,21 +251,21 @@ class AuthNotifier extends _$AuthNotifier {
     final expiresIn = int.parse(responseData['expiresIn'] as String);
     final expirationDate = DateTime.now().add(Duration(seconds: expiresIn));
 
-    await _storeLocalData(
-      idToken: token,
-      refreshToken: refreshToken,
-      userId: userId,
-      expirationDate: expirationDate,
-    );
+    final authEpoch = ++_authEpoch;
+    _refreshInFlight = null;
 
-    _setAutoLogoutTimer(expirationDate);
-
-    state = AsyncData(Authenticated(
+    final auth = Authenticated(
       token: token,
       userId: userId,
       refreshToken: refreshToken,
       expirationDate: expirationDate,
-    ));
+      authEpoch: authEpoch,
+    );
+
+    final stored = await _storeLocalDataIfCurrent(auth, authEpoch);
+    if (!stored) return;
+
+    state = AsyncData(auth);
   }
 
   Future<void> login(String email, String password) async {
@@ -182,12 +277,13 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    _authTimer?.cancel();
-    await _secureStorage.delete(key: 'userData');
+    ++_authEpoch;
+    _refreshInFlight = null;
     ref.read(keywordsNotifierProvider.notifier).reset();
     ref.read(medsNotifierProvider.notifier).reset();
     ref.read(userPreferencesNotifierProvider.notifier).reset();
     state = const AsyncData(Unauthenticated());
+    await _deleteLocalData();
   }
 
   Future<void> forgotPassword(String email) async {
@@ -198,7 +294,10 @@ class AuthNotifier extends _$AuthNotifier {
       'email': email,
     });
 
-    final response = await http.post(Uri.parse(url), body: requestBody);
+    final response = await ref
+        .read(httpClientProvider)
+        .post(Uri.parse(url), body: requestBody)
+        .timeout(_requestTimeout);
     final responseData = json.decode(response.body);
 
     if (responseData['error'] != null) {
@@ -212,12 +311,23 @@ class AuthNotifier extends _$AuthNotifier {
       throw HttpException('MISSING_ID_TOKEN');
     }
 
+    var idToken = currentState.token;
+    if (currentState.expirationDate.isBefore(DateTime.now())) {
+      idToken = await refreshToken(
+        staleToken: currentState.token,
+        authEpoch: currentState.authEpoch,
+      );
+    }
+
     final url = '$_authBaseUrl/accounts:delete?key=$_apiKey';
 
-    final response = await http.post(
-      Uri.parse(url),
-      body: json.encode({'idToken': currentState.token}),
-    );
+    final response = await ref
+        .read(httpClientProvider)
+        .post(
+          Uri.parse(url),
+          body: json.encode({'idToken': idToken}),
+        )
+        .timeout(_requestTimeout);
 
     final responseData = json.decode(response.body);
 

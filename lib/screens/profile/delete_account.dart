@@ -4,6 +4,7 @@ import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/models/http_exception.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
+import 'package:mpibrasil/providers/auth_state.dart';
 
 class DeleteAccount extends StatelessWidget {
   const DeleteAccount({Key? key}) : super(key: key);
@@ -73,6 +74,7 @@ class _DeleteAccountCardState extends ConsumerState<DeleteAccountCard> {
     try {
       // delete user account
       await ref.read(authNotifierProvider.notifier).deleteAccount();
+      if (!mounted) return;
 
       // display success message
       await showDialog(
@@ -95,6 +97,10 @@ class _DeleteAccountCardState extends ConsumerState<DeleteAccountCard> {
       // logout handles state cleanup; main.dart navigates to LoginPage
       await ref.read(authNotifierProvider.notifier).logout();
     } on HttpException catch (error) {
+      if (!mounted ||
+          ref.read(authNotifierProvider).valueOrNull is! Authenticated) {
+        return;
+      }
       String errorMessage;
 
       switch (error.toString()) {
@@ -116,6 +122,10 @@ class _DeleteAccountCardState extends ConsumerState<DeleteAccountCard> {
 
       _showErrorDialog(errorMessage);
     } catch (error) {
+      if (!mounted ||
+          ref.read(authNotifierProvider).valueOrNull is! Authenticated) {
+        return;
+      }
       _showErrorDialog(S.current.errorUnexpected(error.toString()));
     }
 
