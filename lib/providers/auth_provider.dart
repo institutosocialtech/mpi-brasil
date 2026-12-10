@@ -32,7 +32,7 @@ class AuthNotifier extends _$AuthNotifier {
   String get _authBaseUrl => AppConfig.firebaseAuthBaseUrl;
   String get _apiKey => AppConfig.firebaseApiKey;
 
-  int _sessionGeneration = 0;
+  int _authEpoch = 0;
   Future<String>? _refreshInFlight;
   Future<void> _storageQueue = Future.value();
 
@@ -80,16 +80,16 @@ class AuthNotifier extends _$AuthNotifier {
       userId: userId,
       refreshToken: refreshToken,
       expirationDate: DateTime.parse(expirationDateString),
-      sessionId: ++_sessionGeneration,
+      authEpoch: ++_authEpoch,
     );
   }
 
   Future<String> refreshToken({
     required String staleToken,
-    required int sessionId,
+    required int authEpoch,
   }) async {
     final current = state.valueOrNull;
-    if (!_isCurrentSession(sessionId) || current is! Authenticated) {
+    if (!_isCurrentEpoch(authEpoch) || current is! Authenticated) {
       throw const UnauthorizedException();
     }
     if (current.token != staleToken) {
@@ -116,36 +116,36 @@ class AuthNotifier extends _$AuthNotifier {
     try {
       final auth = await _requestTokenRefresh(
         session.refreshToken,
-        session.sessionId,
+        session.authEpoch,
       );
-      if (!_isCurrentSession(session.sessionId)) {
+      if (!_isCurrentEpoch(session.authEpoch)) {
         throw const UnauthorizedException();
       }
       state = AsyncData(auth);
-      await _storeLocalDataIfCurrent(auth, session.sessionId)
+      await _storeLocalDataIfCurrent(auth, session.authEpoch)
           .catchError((_) => false);
-      if (!_isCurrentSession(session.sessionId)) {
+      if (!_isCurrentEpoch(session.authEpoch)) {
         throw const UnauthorizedException();
       }
       return auth.token;
     } on UnauthorizedException {
-      if (_isCurrentSession(session.sessionId)) {
+      if (_isCurrentEpoch(session.authEpoch)) {
         await logout();
       }
       rethrow;
     }
   }
 
-  bool _isCurrentSession(int sessionId) {
+  bool _isCurrentEpoch(int authEpoch) {
     final current = state.valueOrNull;
-    return _sessionGeneration == sessionId &&
+    return _authEpoch == authEpoch &&
         current is Authenticated &&
-        current.sessionId == sessionId;
+        current.authEpoch == authEpoch;
   }
 
   Future<Authenticated> _requestTokenRefresh(
     String refreshToken,
-    int sessionId,
+    int authEpoch,
   ) async {
     final url = '${AppConfig.firebaseTokenBaseUrl}/token?key=$_apiKey';
 
@@ -189,7 +189,7 @@ class AuthNotifier extends _$AuthNotifier {
         userId: responseData['user_id'] as String,
         refreshToken: responseData['refresh_token'] as String,
         expirationDate: DateTime.now().add(Duration(seconds: expiresIn)),
-        sessionId: sessionId,
+        authEpoch: authEpoch,
       );
     } on ApiException {
       rethrow;
@@ -206,7 +206,7 @@ class AuthNotifier extends _$AuthNotifier {
 
   Future<bool> _storeLocalDataIfCurrent(
     Authenticated auth,
-    int expectedGeneration,
+    int expectedEpoch,
   ) {
     final data = json.encode({
       'token': auth.token,
@@ -216,9 +216,9 @@ class AuthNotifier extends _$AuthNotifier {
     });
 
     return _serializeStorage(() async {
-      if (_sessionGeneration != expectedGeneration) return false;
+      if (_authEpoch != expectedEpoch) return false;
       await _secureStorage.write(key: 'userData', value: data);
-      return _sessionGeneration == expectedGeneration;
+      return _authEpoch == expectedEpoch;
     });
   }
 
@@ -251,7 +251,7 @@ class AuthNotifier extends _$AuthNotifier {
     final expiresIn = int.parse(responseData['expiresIn'] as String);
     final expirationDate = DateTime.now().add(Duration(seconds: expiresIn));
 
-    final sessionId = ++_sessionGeneration;
+    final authEpoch = ++_authEpoch;
     _refreshInFlight = null;
 
     final auth = Authenticated(
@@ -259,10 +259,10 @@ class AuthNotifier extends _$AuthNotifier {
       userId: userId,
       refreshToken: refreshToken,
       expirationDate: expirationDate,
-      sessionId: sessionId,
+      authEpoch: authEpoch,
     );
 
-    final stored = await _storeLocalDataIfCurrent(auth, sessionId);
+    final stored = await _storeLocalDataIfCurrent(auth, authEpoch);
     if (!stored) return;
 
     state = AsyncData(auth);
@@ -277,7 +277,7 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   Future<void> logout() async {
-    ++_sessionGeneration;
+    ++_authEpoch;
     _refreshInFlight = null;
     ref.read(keywordsNotifierProvider.notifier).reset();
     ref.read(medsNotifierProvider.notifier).reset();
@@ -315,7 +315,7 @@ class AuthNotifier extends _$AuthNotifier {
     if (currentState.expirationDate.isBefore(DateTime.now())) {
       idToken = await refreshToken(
         staleToken: currentState.token,
-        sessionId: currentState.sessionId,
+        authEpoch: currentState.authEpoch,
       );
     }
 

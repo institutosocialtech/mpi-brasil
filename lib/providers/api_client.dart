@@ -61,15 +61,15 @@ class ApiClient {
     }
 
     final initialToken = authState.token;
-    final sessionId = authState.sessionId;
+    final authEpoch = authState.authEpoch;
     var response = await _execute(method, path, initialToken, body: body);
 
     if (response.statusCode == 401) {
       final refreshedToken = await _ref
           .read(authNotifierProvider.notifier)
-          .refreshToken(staleToken: initialToken, sessionId: sessionId);
+          .refreshToken(staleToken: initialToken, authEpoch: authEpoch);
       final currentAuth = _ref.read(authNotifierProvider).valueOrNull;
-      if (currentAuth is! Authenticated || currentAuth.sessionId != sessionId) {
+      if (currentAuth is! Authenticated || currentAuth.authEpoch != authEpoch) {
         throw const UnauthorizedException();
       }
       response = await _execute(method, path, refreshedToken, body: body);

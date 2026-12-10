@@ -29,7 +29,7 @@ class KeywordsNotifier extends _$KeywordsNotifier {
         await ref.read(apiClientProvider).getJson('/v2_0_0/pt/keywords.json');
     final currentAuth = ref.read(authNotifierProvider).valueOrNull;
     if (currentAuth is! Authenticated ||
-        currentAuth.sessionId != session.sessionId) {
+        currentAuth.authEpoch != session.authEpoch) {
       return;
     }
     if (raw == null) {

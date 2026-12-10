@@ -22,8 +22,8 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     return authState is Authenticated ? authState : null;
   }
 
-  bool _isSameSession(int sessionId) =>
-      _currentSession?.sessionId == sessionId;
+  bool _isSameEpoch(int authEpoch) =>
+      _currentSession?.authEpoch == authEpoch;
 
   Future<void> fetchUserData() async {
     final session = _currentSession;
@@ -32,7 +32,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     final raw = await ref
         .read(apiClientProvider)
         .getJson('/users/${session.userId}.json');
-    if (!_isSameSession(session.sessionId)) return;
+    if (!_isSameEpoch(session.authEpoch)) return;
     if (raw != null && raw is! Map<String, dynamic>) {
       throw const ApiException('INVALID_RESPONSE');
     }
@@ -61,7 +61,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
         if (birthDate != null) 'birth_date': birthDate.toString(),
       },
     );
-    if (!_isSameSession(session.sessionId)) return;
+    if (!_isSameEpoch(session.authEpoch)) return;
 
     state = state.copyWith(
       name: name ?? state.name,
@@ -88,7 +88,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
       } else {
         await api.delete(path);
       }
-      if (!_isSameSession(session.sessionId)) return false;
+      if (!_isSameEpoch(session.authEpoch)) return false;
 
       final updatedFavorites = Map<String, bool>.from(state.favorites ?? {});
       if (newStatus) {
@@ -99,7 +99,7 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
       state = state.copyWith(favorites: updatedFavorites);
       return true;
     } finally {
-      if (_isSameSession(session.sessionId)) {
+      if (_isSameEpoch(session.authEpoch)) {
         _togglingFavorites.remove(medId);
       }
     }
