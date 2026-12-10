@@ -7,6 +7,7 @@ import 'package:mpibrasil/extensions.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 
 class ProfileSettings extends ConsumerStatefulWidget {
   @override
@@ -26,9 +27,40 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
 
   Future<void> _fetchUserData() async {
     setState(() => _isLoading = true);
-    await ref.read(userPreferencesNotifierProvider.notifier).fetchUserData();
-    if (mounted) {
-      setState(() => _isLoading = false);
+    try {
+      await ref.read(userPreferencesNotifierProvider.notifier).fetchUserData();
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, ref, onRetry: _fetchUserData);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _saveUserData({
+    String? name,
+    String? occupation,
+    DateTime? birthDate,
+  }) async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    try {
+      await ref.read(userPreferencesNotifierProvider.notifier).updateUserData(
+            name: name,
+            occupation: occupation,
+            birthDate: birthDate,
+          );
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, ref, message: S.current.errorSaveData);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -215,9 +247,8 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       },
     );
 
-    if (update != null) {
-      ref.read(userPreferencesNotifierProvider.notifier)
-          .updateUserData(name: update);
+    if (update != null && mounted) {
+      await _saveUserData(name: update);
     }
   }
 
@@ -304,9 +335,8 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       },
     );
 
-    if (update != null) {
-      ref.read(userPreferencesNotifierProvider.notifier)
-          .updateUserData(birthDate: update);
+    if (update != null && mounted) {
+      await _saveUserData(birthDate: update);
     }
   }
 
@@ -374,9 +404,8 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       },
     );
 
-    if (update != null) {
-      ref.read(userPreferencesNotifierProvider.notifier)
-          .updateUserData(occupation: update);
+    if (update != null && mounted) {
+      await _saveUserData(occupation: update);
     }
   }
 }

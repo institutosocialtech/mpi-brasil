@@ -274,6 +274,10 @@
     "@_ERRORS": {},
     "error": "Erro",
     "errorUnexpected": "Erro desconhecido: {error}",
+    "loadingErrorUnauthorized": "Não foi possível validar sua sessão no servidor.",
+    "loadingErrorGeneric": "Não foi possível carregar seus dados. Verifique sua conexão e tente novamente.",
+    "errorSaveData": "Não foi possível salvar a alteração. Tente novamente.",
+    "tryAgain": "Tentar novamente",
 
     "@_MISC": {},
     "back": "Voltar",

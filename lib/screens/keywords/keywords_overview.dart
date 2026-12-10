@@ -6,6 +6,7 @@ import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/models/keyword.dart';
 import 'package:mpibrasil/providers/keywords_provider.dart';
 import 'package:mpibrasil/screens/keywords/keyword_details.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 
 class KeywordsOverview extends ConsumerStatefulWidget {
   @override
@@ -25,9 +26,16 @@ class _KeywordsOverviewState extends ConsumerState<KeywordsOverview> {
 
   Future<void> _fetchKeywords() async {
     setState(() => _isLoading = true);
-    await ref.read(keywordsNotifierProvider.notifier).fetchKeywordsFromDB();
-    if (mounted) {
-      setState(() => _isLoading = false);
+    try {
+      await ref.read(keywordsNotifierProvider.notifier).fetchKeywordsFromDB();
+    } catch (_) {
+      if (mounted) {
+        showErrorSnackBar(context, ref, onRetry: _fetchKeywords);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

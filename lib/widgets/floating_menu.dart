@@ -5,6 +5,7 @@ import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/models/med.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 import 'package:mpibrasil/widgets/report_problem.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -47,19 +48,27 @@ class FloatingMenu extends ConsumerWidget {
           backgroundColor: kColorMPIGreen,
           label: isFavorite ? S.current.delFavorite : S.current.addFavorite,
           labelStyle: TextStyle(fontSize: 18.0),
-          onTap: () {
-            ref.read(userPreferencesNotifierProvider.notifier)
-                .toggleFavorite(med.id);
-
-            final snackbar = SnackBar(
-              content: Text(
-                isFavorite
-                    ? S.current.removedFromFavorites(med.name)
-                    : S.current.addedToFavorites(med.name),
-              ),
-            );
-
-            ScaffoldMessenger.of(context).showSnackBar(snackbar);
+          onTap: () async {
+            try {
+              final changed = await ref
+                  .read(userPreferencesNotifierProvider.notifier)
+                  .toggleFavorite(med.id);
+              if (!changed || !context.mounted) return;
+              final snackbar = SnackBar(
+                content: Text(
+                  isFavorite
+                      ? S.current.removedFromFavorites(med.name)
+                      : S.current.addedToFavorites(med.name),
+                ),
+              );
+              ScaffoldMessenger.of(context).showSnackBar(snackbar);
+            } catch (_) {
+              showErrorSnackBar(
+                context,
+                ref,
+                message: S.current.errorSaveData,
+              );
+            }
           },
         ),
 

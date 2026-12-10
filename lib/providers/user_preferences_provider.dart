@@ -1,10 +1,8 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import 'package:mpibrasil/config/app_config.dart';
+import 'package:mpibrasil/models/api_exception.dart';
 import 'package:mpibrasil/models/user.dart';
+import 'package:mpibrasil/providers/api_client.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
 
@@ -12,41 +10,37 @@ part 'user_preferences_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class UserPreferencesNotifier extends _$UserPreferencesNotifier {
+  final Set<String> _togglingFavorites = {};
+
   @override
   User build() {
     return User.empty();
   }
 
-  String? get _authToken {
+  Authenticated? get _currentSession {
     final authState = ref.read(authNotifierProvider).valueOrNull;
-    if (authState is Authenticated) {
-      return authState.token;
-    }
-    return null;
+    return authState is Authenticated ? authState : null;
   }
 
-  String? get _userId {
-    final authState = ref.read(authNotifierProvider).valueOrNull;
-    if (authState is Authenticated) {
-      return authState.userId;
-    }
-    return null;
-  }
+  bool _isSameSession(int sessionId) =>
+      _currentSession?.sessionId == sessionId;
 
   Future<void> fetchUserData() async {
-    final token = _authToken;
-    final userId = _userId;
-    if (token == null || userId == null) return;
+    final session = _currentSession;
+    if (session == null) return;
 
-    final url = '${AppConfig.apiBaseUrl}/users/$userId.json?auth=$token';
+    final raw = await ref
+        .read(apiClientProvider)
+        .getJson('/users/${session.userId}.json');
+    if (!_isSameSession(session.sessionId)) return;
+    if (raw != null && raw is! Map<String, dynamic>) {
+      throw const ApiException('INVALID_RESPONSE');
+    }
 
-    final uri = Uri.parse(url);
-    final response = await http.get(uri);
-    final Map<String, dynamic> responseData = response.body == 'null'
-        ? {}
-        : json.decode(response.body) as Map<String, dynamic>;
-
-    responseData['id'] = userId;
+    final responseData = raw == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(raw as Map<String, dynamic>);
+    responseData['id'] = session.userId;
 
     state = User.fromJson(responseData);
   }
@@ -56,27 +50,23 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     String? occupation,
     DateTime? birthDate,
   }) async {
-    final token = _authToken;
-    final userId = _userId;
-    if (token == null || userId == null) return;
+    final session = _currentSession;
+    if (session == null) return;
 
-    final url = '${AppConfig.apiBaseUrl}/users/$userId.json?auth=$token';
+    await ref.read(apiClientProvider).patchJson(
+      '/users/${session.userId}.json',
+      {
+        if (name != null) 'name': name,
+        if (occupation != null) 'occupation': occupation,
+        if (birthDate != null) 'birth_date': birthDate.toString(),
+      },
+    );
+    if (!_isSameSession(session.sessionId)) return;
 
-    // Update locally first
     state = state.copyWith(
       name: name ?? state.name,
       occupation: occupation ?? state.occupation,
       birthDate: birthDate ?? state.birthDate,
-    );
-
-    final uri = Uri.parse(url);
-    await http.patch(
-      uri,
-      body: json.encode({
-        if (name != null) 'name': name,
-        if (occupation != null) 'occupation': occupation,
-        if (birthDate != null) 'birth_date': birthDate.toString(),
-      }),
     );
   }
 
@@ -84,43 +74,34 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     return state.favorites?.containsKey(medId) ?? false;
   }
 
-  Future<void> toggleFavorite(String medId) async {
-    final token = _authToken;
-    final userId = _userId;
-    if (token == null || userId == null) return;
+  Future<bool> toggleFavorite(String medId) async {
+    final session = _currentSession;
+    if (session == null || !_togglingFavorites.add(medId)) return false;
 
-    final url =
-        '${AppConfig.apiBaseUrl}/users/$userId/favorites/$medId.json?auth=$token';
-
-    final currentStatus = isFavorite(medId);
-    final newStatus = !currentStatus;
-
-    // Update local state first
-    final newFavorites = Map<String, bool>.from(state.favorites ?? {});
-    if (newStatus) {
-      newFavorites[medId] = true;
-    } else {
-      newFavorites.remove(medId);
-    }
-    state = state.copyWith(favorites: newFavorites);
+    final newStatus = !isFavorite(medId);
+    final path = '/users/${session.userId}/favorites/$medId.json';
 
     try {
-      final uri = Uri.parse(url);
+      final api = ref.read(apiClientProvider);
       if (newStatus) {
-        await http.put(uri, body: json.encode(newStatus));
+        await api.putJson(path, true);
       } else {
-        await http.delete(uri);
+        await api.delete(path);
       }
-    } catch (error) {
-      // Revert on error
-      final revertedFavorites = Map<String, bool>.from(state.favorites ?? {});
-      if (currentStatus) {
-        revertedFavorites[medId] = true;
+      if (!_isSameSession(session.sessionId)) return false;
+
+      final updatedFavorites = Map<String, bool>.from(state.favorites ?? {});
+      if (newStatus) {
+        updatedFavorites[medId] = true;
       } else {
-        revertedFavorites.remove(medId);
+        updatedFavorites.remove(medId);
       }
-      state = state.copyWith(favorites: revertedFavorites);
-      rethrow;
+      state = state.copyWith(favorites: updatedFavorites);
+      return true;
+    } finally {
+      if (_isSameSession(session.sessionId)) {
+        _togglingFavorites.remove(medId);
+      }
     }
   }
 
@@ -129,25 +110,23 @@ class UserPreferencesNotifier extends _$UserPreferencesNotifier {
     String medActiveIngredient,
     String errorType,
   ) async {
-    final token = _authToken;
-    final userId = _userId;
-    if (token == null || userId == null) return;
+    final session = _currentSession;
+    if (session == null) return;
 
-    final url = '${AppConfig.apiBaseUrl}/app_reports.json?auth=$token';
-    final uri = Uri.parse(url);
-    await http.post(
-      uri,
-      body: json.encode({
-        'user': userId,
+    await ref.read(apiClientProvider).postJson(
+      '/app_reports.json',
+      {
+        'user': session.userId,
         'med_id': medId,
         'med_active_ingredient': medActiveIngredient,
         'error_type': errorType,
         'date': DateTime.now().toString(),
-      }),
+      },
     );
   }
 
   void reset() {
+    _togglingFavorites.clear();
     state = User.empty();
   }
 }

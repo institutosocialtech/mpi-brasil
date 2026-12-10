@@ -5,6 +5,7 @@ import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/models/med.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/error_snackbar.dart';
 
 enum ReportAction { MED_INFO, TEXT_TYPO, APP_BUG, OTHER }
 
@@ -12,7 +13,7 @@ class ReportProblem {
   Future<void> showReportDialog(BuildContext context, WidgetRef ref, Med med) async {
     ReportAction? _reportAction;
 
-    final action = await showDialog(
+    final action = await showDialog<ReportAction>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -97,38 +98,37 @@ class ReportProblem {
       },
     );
 
-    switch (action) {
-      case ReportAction.MED_INFO:
-        ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(med.id, med.name, 'MED_INFO');
-        break;
+    if (action == null) return;
 
-      case ReportAction.TEXT_TYPO:
-        ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(med.id, med.name, 'TEXT_TYPO');
-        break;
+    try {
+      switch (action) {
+        case ReportAction.MED_INFO:
+        case ReportAction.TEXT_TYPO:
+        case ReportAction.APP_BUG:
+          await ref
+              .read(userPreferencesNotifierProvider.notifier)
+              .sendReport(med.id, med.name, action.name);
+          break;
 
-      case ReportAction.APP_BUG:
-        ref.read(userPreferencesNotifierProvider.notifier)
-            .sendReport(med.id, med.name, 'APP_BUG');
-        break;
-
-      case ReportAction.OTHER:
-        final mailOptions = MailOptions(
-          body: S.current.reportEmailBody(med.name),
-          subject: S.current.reportEmailSubject(med.name),
-          recipients: ['mpibrasil@socialtech.org.br'],
-          isHTML: true,
-        );
-        FlutterMailer.send(mailOptions);
-        break;
-
-      // do nothing if the user clicks cancel
-      default:
-        return;
+        case ReportAction.OTHER:
+          final mailOptions = MailOptions(
+            body: S.current.reportEmailBody(med.name),
+            subject: S.current.reportEmailSubject(med.name),
+            recipients: ['mpibrasil@socialtech.org.br'],
+            isHTML: true,
+          );
+          await FlutterMailer.send(mailOptions);
+          break;
+      }
+    } catch (_) {
+      if (context.mounted) {
+        showErrorSnackBar(context, ref, message: S.current.errorSaveData);
+      }
+      return;
     }
 
     // display report info
+    if (!context.mounted) return;
     final snackbar = SnackBar(content: Text(S.current.reportMessageSent));
     ScaffoldMessenger.of(context).showSnackBar(snackbar);
   }

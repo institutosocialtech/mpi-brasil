@@ -1,11 +1,9 @@
-import 'dart:convert';
-
 import 'package:diacritic/diacritic.dart';
-import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import 'package:mpibrasil/config/app_config.dart';
+import 'package:mpibrasil/models/api_exception.dart';
 import 'package:mpibrasil/models/med.dart';
+import 'package:mpibrasil/providers/api_client.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
 
@@ -18,38 +16,34 @@ class MedsNotifier extends _$MedsNotifier {
     return [];
   }
 
-  String? get _authToken {
-    final authState = ref.read(authNotifierProvider).valueOrNull;
-    if (authState is Authenticated) {
-      return authState.token;
-    }
-    return null;
-  }
-
   Future<void> fetchMedsFromDB({bool force = false}) async {
     final currentMeds = state.valueOrNull ?? [];
     if (!force && currentMeds.isNotEmpty) {
       return;
     }
 
-    final token = _authToken;
-    if (token == null) return;
+    final session = ref.read(authNotifierProvider).valueOrNull;
+    if (session is! Authenticated) return;
 
-    final url = '${AppConfig.apiBaseUrl}/v2_0_0/pt/meds.json?auth=$token';
-
-    final uri = Uri.parse(url);
-    final response = await http.get(uri);
-    final data = json.decode(response.body) as Map<String, dynamic>;
-
-    if (data['error'] != null) {
+    final raw = await ref.read(apiClientProvider).getJson('/v2_0_0/pt/meds.json');
+    final currentAuth = ref.read(authNotifierProvider).valueOrNull;
+    if (currentAuth is! Authenticated ||
+        currentAuth.sessionId != session.sessionId) {
       return;
     }
+    if (raw == null) {
+      state = const AsyncData([]);
+      return;
+    }
+    if (raw is! Map<String, dynamic>) {
+      throw const ApiException('INVALID_RESPONSE');
+    }
 
-    List<Med> loadedMeds = [];
-
-    data.forEach((firebaseId, value) {
-      value['id'] = firebaseId;
-      loadedMeds.add(Med.fromJson(value));
+    final loadedMeds = <Med>[];
+    raw.forEach((firebaseId, value) {
+      final entry = Map<String, dynamic>.from(value as Map<String, dynamic>);
+      entry['id'] = firebaseId;
+      loadedMeds.add(Med.fromJson(entry));
     });
 
     loadedMeds.sort((a, b) => removeDiacritics(a.name)
