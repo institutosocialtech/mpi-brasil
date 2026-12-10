@@ -103,10 +103,12 @@ docker compose up --build
 ```
 
 Acesse `http://localhost:8080`. O Compose usa `docker/Dockerfile`, repassa
-`API_BASE_URL`, `FIREBASE_API_KEY` (e, opcionalmente, `FIREBASE_AUTH_BASE_URL` e
-`FIREBASE_TOKEN_BASE_URL`) via `--dart-define`, baixa Flutter 3.41.9, gera as
+`API_BASE_URL`, `FIREBASE_API_KEY` (e, opcionalmente, `FIREBASE_AUTH_BASE_URL`,
+`FIREBASE_TOKEN_BASE_URL` e `APP_ENV`) via `--dart-define`, baixa Flutter 3.41.9, gera as
 traduções, compila com `flutter build web --release --wasm` e serve o resultado
-com Caddy. Para apenas compilar a imagem:
+com Caddy. Quando `APP_ENV` está definido com um valor não-produtivo (por exemplo
+`dev`, `staging` ou `pr-42`), um badge discreto é exibido no rodapé do Login e do
+menu lateral; vazio (padrão) mantém produção sem indicador. Para apenas compilar a imagem:
 
 ```sh
 docker compose build
@@ -138,11 +140,12 @@ Substitua `<X.Y.Z>` pela nova versão, por exemplo `2.3.6`.
 
 ```sh
 flutter analyze
+flutter test
 ```
 
-O repositório ainda não tem diretório `test/` nem workflow de CI. Registre no PR
-os resultados da análise e das verificações manuais por plataforma, incluindo
-falhas e verificações que não foram executadas.
+O repositório ainda não tem workflow de CI. Registre no PR
+os resultados da análise, dos testes e das verificações manuais por plataforma,
+incluindo falhas e verificações que não foram executadas.
 
 ## Estrutura
 
