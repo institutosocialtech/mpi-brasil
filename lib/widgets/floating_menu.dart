@@ -79,7 +79,7 @@ class FloatingMenu extends ConsumerWidget {
           label: S.current.reportError,
           labelStyle: TextStyle(fontSize: 18.0),
           onTap: () async {
-            await ReportProblem().showReportDialog(context, ref, med.name);
+            await ReportProblem().showReportDialog(context, ref, med);
           },
         ),
       ],
