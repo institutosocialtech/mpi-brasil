@@ -6,12 +6,12 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mpibrasil/models/user.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
-
+import 'package:mpibrasil/config/api_config.dart';
 part 'user_preferences_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class UserPreferencesNotifier extends _$UserPreferencesNotifier {
-  static const _baseUrl = 'https://api-staging.mpibrasil.dev';
+  static const _baseUrl = apiBaseUrl;
 
   @override
   User build() {

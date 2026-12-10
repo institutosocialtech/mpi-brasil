@@ -7,12 +7,13 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mpibrasil/models/keyword.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
+import 'package:mpibrasil/config/api_config.dart';
 
 part 'keywords_provider.g.dart';
 
 @Riverpod(keepAlive: true)
 class KeywordsNotifier extends _$KeywordsNotifier {
-  static const _baseUrl = 'https://api-staging.mpibrasil.dev';
+  static const _baseUrl = apiBaseUrl;
 
   @override
   Future<List<Keyword>> build() async {

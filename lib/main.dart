@@ -72,7 +72,7 @@ class MyApp extends ConsumerWidget {
       theme: appTheme,
       home: authAsync.when(
         loading: () => SplashScreen(),
-        error: (_, __) => LoginPage(),
+        error: (_, _) => LoginPage(),
         data: (authState) {
           if (authState is Authenticated) {
             return LoadingScreen();
