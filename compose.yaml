@@ -11,7 +11,7 @@ services:
         FIREBASE_TOKEN_BASE_URL: "${FIREBASE_TOKEN_BASE_URL:-https://securetoken.googleapis.com/v1}"
         APP_ENV: "${APP_ENV:-}"
     # Keep in sync with pubspec.yaml; use `mise run version:bump <version>`.
-    image: mpibrasil-flutter:2.3.5
+    image: mpibrasil-flutter:2.4.0
     ports:
       - "8080:80"
     restart: unless-stopped
