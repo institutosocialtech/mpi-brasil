@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:mpibrasil/assets.dart';
+import 'package:mpibrasil/config/app_config.dart';
 import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/user_preferences_provider.dart';
+import 'package:mpibrasil/widgets/env_badge.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class AppDrawer extends ConsumerWidget {
   final tileLabelStyle = TextStyle(
@@ -81,11 +84,12 @@ class AppDrawer extends ConsumerWidget {
 
             // nav buttons
             Divider(indent: 20, endIndent: 20),
-            _buildDrawerList(context),
+            Expanded(
+              child: SingleChildScrollView(
+                child: _buildDrawerList(context),
+              ),
+            ),
             Divider(indent: 20, endIndent: 20),
-
-            // use expanded as spacer to move the logout button to the bottom.
-            Expanded(child: Container()),
 
             // logout button
             ListTile(
@@ -93,6 +97,40 @@ class AppDrawer extends ConsumerWidget {
               title: Text(S.current.logout),
               titleTextStyle: tileLabelStyle,
               onTap: () => _logout(context, ref),
+            ),
+
+            if (AppConfig.isNonProductionEnv) _buildEnvFooter(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnvFooter(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Flexible(child: EnvBadge()),
+            const SizedBox(width: 8),
+            FutureBuilder<PackageInfo>(
+              future: PackageInfo.fromPlatform(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.done &&
+                    snapshot.hasData) {
+                  return Text(
+                    'v${snapshot.data!.version}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: kColorMPIGray),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
             ),
           ],
         ),

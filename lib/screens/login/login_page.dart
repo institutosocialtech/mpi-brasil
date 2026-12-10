@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:mpibrasil/assets.dart';
+import 'package:mpibrasil/config/app_config.dart';
 import 'package:mpibrasil/generated/l10n.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:mpibrasil/constants.dart';
 import 'package:mpibrasil/models/http_exception.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/screens/common/splashscreen.dart';
+import 'package:mpibrasil/widgets/env_badge.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   @override
@@ -333,24 +335,43 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Widget _drawAppVersion() {
+    final showEnvBadge = AppConfig.isNonProductionEnv;
+
     return Container(
       alignment: Alignment.bottomCenter,
+      padding: showEnvBadge ? const EdgeInsets.only(bottom: 8.0) : null,
       child: FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
-          switch (snapshot.connectionState) {
-            case ConnectionState.done:
-              return Text(
-                'v${snapshot.data!.version}',
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall!
-                    .copyWith(color: kColorMPIGray),
-              );
-            default:
-              return Text('');
+          final versionText =
+              snapshot.connectionState == ConnectionState.done &&
+                      snapshot.hasData
+                  ? Text(
+                      'v${snapshot.data!.version}',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall!
+                          .copyWith(color: kColorMPIGray),
+                    )
+                  : const SizedBox.shrink();
+
+          if (!showEnvBadge) {
+            return versionText;
           }
+
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const EnvBadge(),
+              if (snapshot.connectionState == ConnectionState.done &&
+                  snapshot.hasData) ...[
+                const SizedBox(width: 8),
+                versionText,
+              ],
+            ],
+          );
         },
       ),
     );

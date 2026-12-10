@@ -39,6 +39,7 @@ ARG API_BASE_URL
 ARG FIREBASE_API_KEY
 ARG FIREBASE_AUTH_BASE_URL=https://identitytoolkit.googleapis.com/v1
 ARG FIREBASE_TOKEN_BASE_URL=https://securetoken.googleapis.com/v1
+ARG APP_ENV=""
 
 RUN --mount=type=cache,target=/root/.pub-cache \
     if [ -z "${API_BASE_URL}" ]; then echo "API_BASE_URL build arg is required" >&2; exit 1; fi \
@@ -49,7 +50,8 @@ RUN --mount=type=cache,target=/root/.pub-cache \
       --dart-define=API_BASE_URL="${API_BASE_URL}" \
       --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY}" \
       --dart-define=FIREBASE_AUTH_BASE_URL="${FIREBASE_AUTH_BASE_URL}" \
-      --dart-define=FIREBASE_TOKEN_BASE_URL="${FIREBASE_TOKEN_BASE_URL}"
+      --dart-define=FIREBASE_TOKEN_BASE_URL="${FIREBASE_TOKEN_BASE_URL}" \
+      --dart-define=APP_ENV="${APP_ENV}"
 
 # ---------------------------------------------------------------------------
 # Stage 2: serve the static bundle with Caddy

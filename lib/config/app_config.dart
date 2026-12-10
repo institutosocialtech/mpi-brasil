@@ -24,6 +24,19 @@ class AppConfig {
     );
   }
 
+  /// Optional environment label (e.g. `dev`, `staging`, `pr-42`).
+  /// Empty (or `prod` / `production`) in production so no indicator is shown.
+  static String get appEnv => const String.fromEnvironment('APP_ENV').trim();
+
+  static bool get isNonProductionEnv => isNonProductionEnvValue(appEnv);
+
+  static bool isNonProductionEnvValue(String env) {
+    final normalized = env.trim().toLowerCase();
+    return normalized.isNotEmpty &&
+        normalized != 'prod' &&
+        normalized != 'production';
+  }
+
   static String _require(String value, String name) {
     if (value.isEmpty) {
       throw StateError(
