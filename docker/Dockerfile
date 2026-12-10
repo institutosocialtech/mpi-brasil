@@ -35,10 +35,21 @@ RUN --mount=type=cache,target=/root/.pub-cache \
 
 COPY . .
 
+ARG API_BASE_URL
+ARG FIREBASE_API_KEY
+ARG FIREBASE_AUTH_BASE_URL=https://identitytoolkit.googleapis.com/v1
+ARG FIREBASE_TOKEN_BASE_URL=https://securetoken.googleapis.com/v1
+
 RUN --mount=type=cache,target=/root/.pub-cache \
-    flutter pub get \
+    if [ -z "${API_BASE_URL}" ]; then echo "API_BASE_URL build arg is required" >&2; exit 1; fi \
+ && if [ -z "${FIREBASE_API_KEY}" ]; then echo "FIREBASE_API_KEY build arg is required" >&2; exit 1; fi \
+ && flutter pub get \
  && dart run intl_utils:generate \
- && flutter build web --release --wasm
+ && flutter build web --release --wasm \
+      --dart-define=API_BASE_URL="${API_BASE_URL}" \
+      --dart-define=FIREBASE_API_KEY="${FIREBASE_API_KEY}" \
+      --dart-define=FIREBASE_AUTH_BASE_URL="${FIREBASE_AUTH_BASE_URL}" \
+      --dart-define=FIREBASE_TOKEN_BASE_URL="${FIREBASE_TOKEN_BASE_URL}"
 
 # ---------------------------------------------------------------------------
 # Stage 2: serve the static bundle with Caddy

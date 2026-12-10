@@ -4,6 +4,7 @@ import 'package:diacritic/diacritic.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'package:mpibrasil/config/app_config.dart';
 import 'package:mpibrasil/models/med.dart';
 import 'package:mpibrasil/providers/auth_provider.dart';
 import 'package:mpibrasil/providers/auth_state.dart';
@@ -34,7 +35,7 @@ class MedsNotifier extends _$MedsNotifier {
     final token = _authToken;
     if (token == null) return;
 
-    final url = 'https://mpibrasil.firebaseio.com/v2_0_0/pt/meds.json?auth=$token';
+    final url = '${AppConfig.apiBaseUrl}/v2_0_0/pt/meds.json?auth=$token';
 
     final uri = Uri.parse(url);
     final response = await http.get(uri);
