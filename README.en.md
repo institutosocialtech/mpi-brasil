@@ -122,7 +122,7 @@ The WebAssembly build requires the `Cross-Origin-Opener-Policy: same-origin` and
 Preserve these response headers when placing another proxy in front of Caddy.
 
 The domains planned in the workspace infrastructure draft are
-`app.mpibrasil.dev` and `app.staging.mpibrasil.dev`. This does not confirm an active
+`app.mpibrasil.dev` and `app-staging.mpibrasil.dev`. This does not confirm an active
 deployment. TODO: document the deployment workflow once it is defined.
 
 ## Version

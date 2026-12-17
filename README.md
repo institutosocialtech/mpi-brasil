@@ -122,7 +122,7 @@ e `Cross-Origin-Embedder-Policy: require-corp`, configurados em `docker/Caddyfil
 Preserve esses cabeçalhos nas respostas ao colocar outro proxy à frente do Caddy.
 
 Os domínios planejados no rascunho de infraestrutura do workspace são
-`app.mpibrasil.dev` e `app.staging.mpibrasil.dev`. Isso não confirma implantação
+`app.mpibrasil.dev` e `app-staging.mpibrasil.dev`. Isso não confirma implantação
 ativa. TODO: documentar o fluxo de implantação quando estiver definido.
 
 ## Versão
