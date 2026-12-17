@@ -102,7 +102,7 @@ With `.env` populated at the repository root (or `API_BASE_URL` and
 docker compose up --build
 ```
 
-Open `http://localhost:8080`. Compose uses `docker/Dockerfile`, forwards
+Open `http://localhost:8000`. Compose uses `docker/Dockerfile`, forwards
 `API_BASE_URL`, `FIREBASE_API_KEY` (and optionally `FIREBASE_AUTH_BASE_URL`,
 `FIREBASE_TOKEN_BASE_URL`, and `APP_ENV`) via `--dart-define`, downloads Flutter 3.41.9,
 generates translations, builds with `flutter build web --release --wasm`, and

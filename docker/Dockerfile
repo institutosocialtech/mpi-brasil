@@ -61,4 +61,4 @@ FROM caddy:2-alpine AS runtime
 COPY docker/Caddyfile /etc/caddy/Caddyfile
 COPY --from=builder /app/build/web /srv
 
-EXPOSE 80
+EXPOSE 8000
